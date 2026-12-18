@@ -47,8 +47,7 @@ class MainActivity : Activity() {
             insets
         }
 
-        root.addView(text(getString(R.string.app_name), 26f, bold = true))
-        status = text("", 18f, bold = true).also { root.addView(it, margins(top = 12)) }
+        status = text("", 20f, bold = true).also { root.addView(it) }
         statusHint = text("", 15f).also { root.addView(it) }
 
         root.addView(button(R.string.btn_accessibility) {
