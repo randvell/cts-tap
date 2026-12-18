@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only window-change events are needed: they tell the service when a keyboard
+  appears so the tap zone can step aside. Window content is never read.
+  canRetrieveWindowContent is required by Android to list windows at all.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/service_description"
+    android:summary="@string/service_summary"
+    android:notificationTimeout="100" />

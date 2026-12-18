@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CTS Tap</string>
+    <string name="service_label">CTS Tap</string>
+    <string name="service_summary">Tap the gesture bar to open Circle to Search</string>
+    <string name="service_description">Places an invisible tap zone over the gesture navigation bar. A tap (or hold) opens Google Circle to Search. The zone steps aside while a keyboard is open. The service only watches which windows are on screen; it does not read their content, and the app has no internet access.</string>
+
+    <string name="status_on">Service is on</string>
+    <string name="status_off">Service is off</string>
+    <string name="status_off_hint">Turn on CTS Tap in Accessibility settings (Downloaded/Installed services).</string>
+    <string name="status_on_hint">Tap the navigation bar at the bottom centre of the screen.</string>
+    <string name="btn_accessibility">Accessibility settings</string>
+    <string name="btn_assistant">Default assistant: choose Google</string>
+    <string name="btn_test">Try it now</string>
+
+    <string name="section_trigger">Trigger</string>
+    <string name="opt_tap">Tap the bar</string>
+    <string name="opt_hold">Hold the bar</string>
+    <string name="section_hold_time">Hold time</string>
+    <string name="section_zone">Tap zone size</string>
+    <string name="zone_small">Small</string>
+    <string name="zone_medium">Medium</string>
+    <string name="zone_large">Large</string>
+    <string name="section_action">Opens</string>
+    <string name="action_cts">Circle to Search</string>
+    <string name="action_lens">Google Lens</string>
+    <string name="opt_haptic">Vibrate on trigger</string>
+
+    <string name="cts_failed">Could not open Circle to Search. Is Google the default assistant?</string>
+    <string name="lens_failed">Could not open Google Lens. Install or update the Google app.</string>
+    <string name="about">Version %1$s · no internet access · github.com/randvell/cts-tap</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_summary">Тап по полоске жестов открывает Circle to Search</string>
+    <string name="service_description">Ставит невидимую зону над полоской навигации жестами. Тап (или удержание) открывает Google Circle to Search. Пока открыта клавиатура, зона убирается. Сервис следит только за тем, какие окна на экране, и не читает их содержимое; доступа в интернет у приложения нет.</string>
+
+    <string name="status_on">Сервис включён</string>
+    <string name="status_off">Сервис выключен</string>
+    <string name="status_off_hint">Включите CTS Tap в настройках специальных возможностей (загруженные/установленные сервисы).</string>
+    <string name="status_on_hint">Тапните по полоске навигации внизу по центру экрана.</string>
+    <string name="btn_accessibility">Специальные возможности</string>
+    <string name="btn_assistant">Ассистент по умолчанию: выберите Google</string>
+    <string name="btn_test">Попробовать</string>
+
+    <string name="section_trigger">Запуск</string>
+    <string name="opt_tap">Тап по полоске</string>
+    <string name="opt_hold">Удержание полоски</string>
+    <string name="section_hold_time">Время удержания</string>
+    <string name="section_zone">Размер зоны</string>
+    <string name="zone_small">Маленькая</string>
+    <string name="zone_medium">Средняя</string>
+    <string name="zone_large">Большая</string>
+    <string name="section_action">Что открывать</string>
+    <string name="action_cts">Circle to Search</string>
+    <string name="action_lens">Google Lens</string>
+    <string name="opt_haptic">Вибрация при запуске</string>
+
+    <string name="cts_failed">Не удалось открыть Circle to Search. Google назначен ассистентом?</string>
+    <string name="lens_failed">Не удалось открыть Google Lens. Установите или обновите приложение Google.</string>
+    <string name="about">Версия %1$s · без доступа в интернет · github.com/randvell/cts-tap</string>
+</resources>
