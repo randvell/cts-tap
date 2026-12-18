@@ -4,14 +4,15 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -24,8 +25,8 @@ import kotlin.math.abs
  * - Swipes still belong to the system: gesture navigation reads touches through its
  *   own input monitor and cancels ours as soon as it recognises a swipe.
  * - While a keyboard is on screen the zone is removed, so it never covers keys.
- * - In fullscreen (video, games, photo viewers) the navigation bar is hidden; the zone
- *   then lets touches through, so it never takes taps meant for the app's own controls.
+ * - In fullscreen (video, games, photo viewers) the system bars are hidden and so is
+ *   the zone, so it never takes taps meant for the app's own controls.
  *
  * The zone is a TYPE_ACCESSIBILITY_OVERLAY window: no "display over other apps"
  * permission and no persistent notification.
@@ -37,8 +38,12 @@ class TapService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var zone: View? = null
-    private var zoneParams: WindowManager.LayoutParams? = null
-    private var keyboardShown = false
+    private var zoneWanted = false
+
+    // A ROM may not report a system bar as a window at all; only treat a missing bar
+    // as "fullscreen" once that bar has been seen.
+    private var statusBarSeen = false
+    private var navBarSeen = false
 
     // Touch tracking
     private var armed = false
@@ -62,7 +67,7 @@ class TapService : AccessibilityService() {
         settings = Settings(this)
         windowManager = getSystemService(WindowManager::class.java)
         settings.prefs.registerOnSharedPreferenceChangeListener(settingsListener)
-        keyboardShown = isKeyboardShown()
+        zoneWanted = computeZoneWanted()
         refreshZone()
     }
 
@@ -71,9 +76,9 @@ class TapService : AccessibilityService() {
         if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         ) return
-        val shown = isKeyboardShown()
-        if (shown != keyboardShown) {
-            keyboardShown = shown
+        val wanted = computeZoneWanted()
+        if (wanted != zoneWanted) {
+            zoneWanted = wanted
             refreshZone()
         }
     }
@@ -88,33 +93,44 @@ class TapService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun isKeyboardShown(): Boolean =
-        runCatching { windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
-            .getOrDefault(false)
-
     /**
-     * Follows the navigation bar: when an app hides it (fullscreen), the zone stops
-     * taking touches; when the bar comes back, so does the zone.
+     * The zone is wanted when no keyboard is on screen and the app is not fullscreen.
+     * Fullscreen shows up as a system bar (status bar at the top or navigation bar at
+     * the bottom) disappearing from the window list. vivo keeps its gesture-bar window
+     * even in fullscreen, so the status bar is the signal there.
      */
-    private fun followNavigationBar(view: View, insets: WindowInsets) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val params = zoneParams ?: return
-        val barShown = insets.isVisible(WindowInsets.Type.navigationBars())
-        val flags = if (barShown) {
-            params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        } else {
-            params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    private fun computeZoneWanted(): Boolean {
+        val list = runCatching { windows }.getOrNull() ?: return true
+        if (list.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return false
+
+        val (screenWidth, screenHeight) = screenSize()
+        val r = Rect()
+        var statusBar = false
+        var navBar = false
+        for (w in list) {
+            if (w.type != AccessibilityWindowInfo.TYPE_SYSTEM) continue
+            w.getBoundsInScreen(r)
+            if (r.width() < screenWidth / 2) continue
+            if (r.top <= 0 && r.bottom < screenHeight / 3) statusBar = true
+            if (r.bottom >= screenHeight && r.top > screenHeight * 2 / 3) navBar = true
         }
-        if (flags != params.flags) {
-            params.flags = flags
-            if (!barShown) disarm()
-            runCatching { windowManager.updateViewLayout(view, params) }
-        }
+        if (statusBar) statusBarSeen = true
+        if (navBar) navBarSeen = true
+        return (statusBar || !statusBarSeen) && (navBar || !navBarSeen)
     }
+
+    private fun screenSize(): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            @Suppress("DEPRECATION")
+            DisplayMetrics().also { windowManager.defaultDisplay.getRealMetrics(it) }
+                .let { it.widthPixels to it.heightPixels }
+        }
 
     private fun refreshZone() {
         removeZone()
-        if (!keyboardShown) addZone()
+        if (zoneWanted) addZone()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -132,23 +148,17 @@ class TapService : AccessibilityService() {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             title = "CtsTapZone"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
         }
         val view = View(this)
         view.setOnTouchListener { _, e -> onZoneTouch(e, density) }
-        view.setOnApplyWindowInsetsListener { v, insets ->
-            followNavigationBar(v, insets)
-            insets
-        }
         runCatching { windowManager.addView(view, params) }
-            .onSuccess { zone = view; zoneParams = params }
+            .onSuccess { zone = view }
     }
 
     private fun removeZone() {
         disarm()
         zone?.let { runCatching { windowManager.removeView(it) } }
         zone = null
-        zoneParams = null
     }
 
     private fun onZoneTouch(e: MotionEvent, density: Float): Boolean {
