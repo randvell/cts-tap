@@ -46,6 +46,7 @@ class TapService : AccessibilityService() {
     private var navBarSeen = false
 
     // Touch tracking
+    private var touching = false
     private var armed = false
     private var downX = 0f
     private var downY = 0f
@@ -76,6 +77,16 @@ class TapService : AccessibilityService() {
         if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         ) return
+        updateZone()
+    }
+
+    /**
+     * Adds or removes the zone to match what is on screen, but never under a finger:
+     * pressing vivo's gesture bar inside an app drops both system bars from the window
+     * list after about 130 ms, which looks like fullscreen and would end the hold early.
+     */
+    private fun updateZone() {
+        if (touching) return
         val wanted = computeZoneWanted()
         if (wanted != zoneWanted) {
             zoneWanted = wanted
@@ -156,6 +167,7 @@ class TapService : AccessibilityService() {
     }
 
     private fun removeZone() {
+        touching = false
         disarm()
         zone?.let { runCatching { windowManager.removeView(it) } }
         zone = null
@@ -164,6 +176,7 @@ class TapService : AccessibilityService() {
     private fun onZoneTouch(e: MotionEvent, density: Float): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touching = true
                 armed = true
                 downX = e.rawX
                 downY = e.rawY
@@ -178,10 +191,20 @@ class TapService : AccessibilityService() {
                 val wasTap = armed && settings.tap && e.eventTime - downTime <= TAP_MAX_MS
                 disarm()
                 if (wasTap) trigger()
+                touchEnded()
             }
-            MotionEvent.ACTION_CANCEL -> disarm()
+            MotionEvent.ACTION_CANCEL -> {
+                disarm()
+                touchEnded()
+            }
         }
         return true
+    }
+
+    /** Catches up on window changes that were ignored during the touch. */
+    private fun touchEnded() {
+        touching = false
+        handler.post { updateZone() }
     }
 
     private fun disarm() {
