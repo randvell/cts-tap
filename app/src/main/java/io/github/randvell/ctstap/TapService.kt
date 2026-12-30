@@ -8,7 +8,6 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -17,8 +16,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
-import java.io.FileDescriptor
-import java.io.PrintWriter
 import kotlin.math.abs
 
 /**
@@ -49,15 +46,13 @@ class TapService : AccessibilityService() {
     private var navBarSeen = false
 
     // Touch tracking
+    private var touching = false
     private var armed = false
     private var downX = 0f
     private var downY = 0f
     private var downTime = 0L
-    private var stayedStill = false
-    private val touchLog = ArrayDeque<String>()
 
     private val holdRunnable = Runnable {
-        debug { "hold timer, armed=$armed" }
         if (armed) {
             armed = false
             trigger()
@@ -82,6 +77,16 @@ class TapService : AccessibilityService() {
         if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         ) return
+        updateZone()
+    }
+
+    /**
+     * Adds or removes the zone to match what is on screen, but never under a finger:
+     * pressing vivo's gesture bar inside an app drops both system bars from the window
+     * list after about 130 ms, which looks like fullscreen and would end the hold early.
+     */
+    private fun updateZone() {
+        if (touching) return
         val wanted = computeZoneWanted()
         if (wanted != zoneWanted) {
             zoneWanted = wanted
@@ -162,59 +167,44 @@ class TapService : AccessibilityService() {
     }
 
     private fun removeZone() {
-        debug { "removeZone, armed=$armed" }
+        touching = false
         disarm()
         zone?.let { runCatching { windowManager.removeView(it) } }
         zone = null
     }
 
     private fun onZoneTouch(e: MotionEvent, density: Float): Boolean {
-        debug {
-            "${MotionEvent.actionToString(e.action)} t=${e.eventTime - e.downTime} " +
-                "sinceDown=${e.eventTime - downTime} x=${e.rawX} y=${e.rawY} " +
-                "flags=${Integer.toHexString(e.flags)} dev=${e.deviceId} armed=$armed still=$stayedStill"
-        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touching = true
                 armed = true
                 downX = e.rawX
                 downY = e.rawY
                 downTime = e.eventTime
-                stayedStill = true
                 if (settings.hold) handler.postDelayed(holdRunnable, settings.holdMs.toLong())
             }
             MotionEvent.ACTION_MOVE -> {
-                val moved = maxOf(abs(e.rawX - downX), abs(e.rawY - downY))
-                if (moved > STILL_DP * density) stayedStill = false
-                if (armed && moved > SLOP_DP * density) disarm()
+                val slop = SLOP_DP * density
+                if (armed && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) disarm()
             }
             MotionEvent.ACTION_UP -> {
                 val wasTap = armed && settings.tap && e.eventTime - downTime <= TAP_MAX_MS
                 disarm()
                 if (wasTap) trigger()
+                touchEnded()
             }
             MotionEvent.ACTION_CANCEL -> {
-                // Inside apps vivo's gesture bar takes the touch away after 150 ms of a
-                // still press, so the hold timer never fires and we no longer see the
-                // finger. That cancel is itself the sign of a hold. A swipe is cancelled
-                // too, but the finger has moved by then.
-                val heldOnBar = armed && settings.hold && stayedStill &&
-                    e.eventTime - downTime >= BAR_PRESS_MIN_MS
                 disarm()
-                if (heldOnBar) trigger()
+                touchEnded()
             }
         }
         return true
     }
 
-    /** Temporary diagnostics, to be removed before release. */
-    private inline fun debug(message: () -> String) {
-        touchLog.addLast("${SystemClock.uptimeMillis()} ${message()}")
-        while (touchLog.size > 200) touchLog.removeFirst()
-    }
-
-    override fun dump(fd: FileDescriptor?, writer: PrintWriter?, args: Array<out String>?) {
-        touchLog.forEach { writer?.println(it) }
+    /** Catches up on window changes that were ignored during the touch. */
+    private fun touchEnded() {
+        touching = false
+        handler.post { updateZone() }
     }
 
     private fun disarm() {
@@ -223,7 +213,6 @@ class TapService : AccessibilityService() {
     }
 
     private fun trigger() {
-        debug { "trigger" }
         if (settings.haptic) {
             zone?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         }
@@ -232,8 +221,6 @@ class TapService : AccessibilityService() {
 
     private companion object {
         const val SLOP_DP = 14
-        const val STILL_DP = 6
         const val TAP_MAX_MS = 400L
-        const val BAR_PRESS_MIN_MS = 140L
     }
 }
