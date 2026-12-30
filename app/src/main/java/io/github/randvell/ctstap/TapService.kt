@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -53,6 +54,7 @@ class TapService : AccessibilityService() {
     private var stayedStill = false
 
     private val holdRunnable = Runnable {
+        debug { "hold timer, armed=$armed" }
         if (armed) {
             armed = false
             trigger()
@@ -157,12 +159,18 @@ class TapService : AccessibilityService() {
     }
 
     private fun removeZone() {
+        debug { "removeZone, armed=$armed" }
         disarm()
         zone?.let { runCatching { windowManager.removeView(it) } }
         zone = null
     }
 
     private fun onZoneTouch(e: MotionEvent, density: Float): Boolean {
+        debug {
+            "${MotionEvent.actionToString(e.action)} t=${e.eventTime - e.downTime} " +
+                "sinceDown=${e.eventTime - downTime} x=${e.rawX} y=${e.rawY} " +
+                "flags=${Integer.toHexString(e.flags)} dev=${e.deviceId} armed=$armed still=$stayedStill"
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 armed = true
@@ -196,6 +204,11 @@ class TapService : AccessibilityService() {
         return true
     }
 
+    /** Off by default; `adb shell setprop log.tag.CtsTapTouch DEBUG` turns it on. */
+    private inline fun debug(message: () -> String) {
+        if (Log.isLoggable(TOUCH_TAG, Log.DEBUG)) Log.d(TOUCH_TAG, message())
+    }
+
     private fun disarm() {
         armed = false
         handler.removeCallbacks(holdRunnable)
@@ -209,6 +222,7 @@ class TapService : AccessibilityService() {
     }
 
     private companion object {
+        const val TOUCH_TAG = "CtsTapTouch"
         const val SLOP_DP = 14
         const val STILL_DP = 6
         const val TAP_MAX_MS = 400L
