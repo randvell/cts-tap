@@ -204,9 +204,9 @@ class TapService : AccessibilityService() {
         return true
     }
 
-    /** Off by default; `adb shell setprop log.tag.CtsTapTouch DEBUG` turns it on. */
+    /** Temporary diagnostics, to be removed before release. */
     private inline fun debug(message: () -> String) {
-        if (Log.isLoggable(TOUCH_TAG, Log.DEBUG)) Log.d(TOUCH_TAG, message())
+        Log.w(TOUCH_TAG, message())
     }
 
     private fun disarm() {
