@@ -61,7 +61,7 @@ It should work the same on other phones where Google supports Circle to Search, 
 |---|---|
 | Tap the bar | trigger with a short tap (on by default) |
 | Hold the bar | trigger with a hold (on by default) |
-| Hold time | 300, 500 (default) or 700 ms |
+| Hold time | 300, 500 (default) or 700 ms. On vivo, holding the bar itself inside an app triggers after about 150 ms: past that the ROM takes the touch for itself |
 | Tap zone size | small 100×20, medium 140×24 (default), large 200×32 dp |
 | Opens | Circle to Search or Google Lens |
 | Vibrate on trigger | short haptic feedback; follows the system touch-vibration setting |

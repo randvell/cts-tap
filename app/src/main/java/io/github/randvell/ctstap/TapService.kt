@@ -50,6 +50,7 @@ class TapService : AccessibilityService() {
     private var downX = 0f
     private var downY = 0f
     private var downTime = 0L
+    private var stayedStill = false
 
     private val holdRunnable = Runnable {
         if (armed) {
@@ -168,18 +169,29 @@ class TapService : AccessibilityService() {
                 downX = e.rawX
                 downY = e.rawY
                 downTime = e.eventTime
+                stayedStill = true
                 if (settings.hold) handler.postDelayed(holdRunnable, settings.holdMs.toLong())
             }
             MotionEvent.ACTION_MOVE -> {
-                val slop = SLOP_DP * density
-                if (armed && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) disarm()
+                val moved = maxOf(abs(e.rawX - downX), abs(e.rawY - downY))
+                if (moved > STILL_DP * density) stayedStill = false
+                if (armed && moved > SLOP_DP * density) disarm()
             }
             MotionEvent.ACTION_UP -> {
                 val wasTap = armed && settings.tap && e.eventTime - downTime <= TAP_MAX_MS
                 disarm()
                 if (wasTap) trigger()
             }
-            MotionEvent.ACTION_CANCEL -> disarm()
+            MotionEvent.ACTION_CANCEL -> {
+                // Inside apps vivo's gesture bar takes the touch away after 150 ms of a
+                // still press, so the hold timer never fires and we no longer see the
+                // finger. That cancel is itself the sign of a hold. A swipe is cancelled
+                // too, but the finger has moved by then.
+                val heldOnBar = armed && settings.hold && stayedStill &&
+                    e.eventTime - downTime >= BAR_PRESS_MIN_MS
+                disarm()
+                if (heldOnBar) trigger()
+            }
         }
         return true
     }
@@ -198,6 +210,8 @@ class TapService : AccessibilityService() {
 
     private companion object {
         const val SLOP_DP = 14
+        const val STILL_DP = 6
         const val TAP_MAX_MS = 400L
+        const val BAR_PRESS_MIN_MS = 140L
     }
 }
