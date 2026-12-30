@@ -8,8 +8,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
-import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -17,6 +17,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import java.io.FileDescriptor
+import java.io.PrintWriter
 import kotlin.math.abs
 
 /**
@@ -52,6 +54,7 @@ class TapService : AccessibilityService() {
     private var downY = 0f
     private var downTime = 0L
     private var stayedStill = false
+    private val touchLog = ArrayDeque<String>()
 
     private val holdRunnable = Runnable {
         debug { "hold timer, armed=$armed" }
@@ -206,7 +209,12 @@ class TapService : AccessibilityService() {
 
     /** Temporary diagnostics, to be removed before release. */
     private inline fun debug(message: () -> String) {
-        Log.w(TOUCH_TAG, message())
+        touchLog.addLast("${SystemClock.uptimeMillis()} ${message()}")
+        while (touchLog.size > 200) touchLog.removeFirst()
+    }
+
+    override fun dump(fd: FileDescriptor?, writer: PrintWriter?, args: Array<out String>?) {
+        touchLog.forEach { writer?.println(it) }
     }
 
     private fun disarm() {
@@ -215,6 +223,7 @@ class TapService : AccessibilityService() {
     }
 
     private fun trigger() {
+        debug { "trigger" }
         if (settings.haptic) {
             zone?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         }
@@ -222,7 +231,6 @@ class TapService : AccessibilityService() {
     }
 
     private companion object {
-        const val TOUCH_TAG = "CtsTapTouch"
         const val SLOP_DP = 14
         const val STILL_DP = 6
         const val TAP_MAX_MS = 400L
